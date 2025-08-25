@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="edu.cuit.campus.repository.mapper.UserFileMapper">
+
+    <!-- 基础结果映射 -->
+    <resultMap id="BaseResultMap" type="edu.cuit.campus.entity.po.UserFile">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="user_id" property="userId" jdbcType="BIGINT"/>
+        <result column="file_name" property="fileName" jdbcType="VARCHAR"/>
+        <result column="file_path" property="filePath" jdbcType="VARCHAR"/>
+        <result column="file_size" property="fileSize" jdbcType="BIGINT"/>
+        <result column="file_type" property="fileType" jdbcType="VARCHAR"/>
+        <result column="upload_time" property="uploadTime" jdbcType="TIMESTAMP"/>
+        <result column="parent_id" property="parentId" jdbcType="BIGINT"/>
+        <result column="is_folder" property="isFolder" jdbcType="TINYINT"/>
+        <result column="status" property="status" jdbcType="TINYINT"/>
+    </resultMap>
+
+    <!-- 公用字段列表 -->
+    <sql id="Base_Column_List">
+        id, user_id, file_name, file_path, file_size, file_type,
+        upload_time, parent_id, is_folder, status
+    </sql>
+
+    <!-- 对应 insert 方法 -->
+    <insert id="insert" parameterType="edu.cuit.campus.entity.po.UserFile"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO user_file (
+            user_id,
+            file_name,
+            file_path,
+            file_size,
+            file_type,
+            upload_time,
+            parent_id,
+            is_folder,
+            status
+        ) VALUES (
+                     #{userId},
+                     #{fileName},
+                     #{filePath},
+                     #{fileSize},
+                     #{fileType},
+                     #{uploadTime},
+                     #{parentId},
+                     #{isFolder},
+                     #{status}
+                 )
+    </insert>
+
+    <!-- 对应 deleteById 方法 -->
+    <delete id="deleteById">
+        DELETE FROM user_file
+        WHERE id = #{fileId}
+    </delete>
+
+    <!-- 对应 selectByUserId 方法 -->
+    <select id="selectByUserId" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM user_file
+        WHERE user_id = #{userId}
+    </select>
+
+    <!-- 对应 selectByIdAndUser 方法 -->
+    <select id="selectByIdAndUser" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM user_file
+        WHERE id = #{fileId}
+        AND user_id = #{userId}
+    </select>
+
+
+    <!-- 新增收藏功能相关SQL -->
+    <update id="updateFavoriteStatus">
+        UPDATE user_file
+        SET is_favorite = #{isFavorite,jdbcType=BOOLEAN}
+        WHERE id = #{fileId} AND user_id = #{userId}
+    </update>
+
+    <select id="selectFavoritesByUserId" parameterType="java.lang.Long" resultType="edu.cuit.campus.entity.po.UserFile">
+        SELECT id, file_name, file_size, file_type, upload_time, is_folder, is_favorite
+        FROM user_file
+        WHERE user_id = #{userId}
+          AND is_favorite = true
+          AND is_deleted = false
+        ORDER BY upload_time DESC
+    </select>
+
+    <!-- 新增回收站功能相关SQL -->
+    <select id="selectByUserIdAndStatus" resultType="edu.cuit.campus.entity.po.UserFile">
+        SELECT * FROM user_file
+        WHERE user_id = #{userId}
+          AND is_deleted = #{isDeleted,jdbcType=BOOLEAN}
+        ORDER BY upload_time DESC
+    </select>
+
+    <select id="selectByIdAndUserAndStatus" resultType="edu.cuit.campus.entity.po.UserFile">
+        SELECT * FROM user_file
+        WHERE id = #{fileId}
+          AND user_id = #{userId}
+          AND is_deleted = #{isDeleted,jdbcType=BOOLEAN}
+    </select>
+
+    <update id="updateDeleteStatus">
+        UPDATE user_file
+        SET is_deleted = #{isDeleted,jdbcType=BOOLEAN},
+            deleted_at = #{deletedAt}
+        WHERE id = #{fileId} AND user_id = #{userId}
+    </update>
+</mapper>

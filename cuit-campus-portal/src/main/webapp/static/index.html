@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>校园云盘管理系统</title>
+    <!-- 使用CDN引入依赖 -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <script src="https://unpkg.com/vue@3.2.47/dist/vue.global.prod.js"></script>
+    <script src="https://unpkg.com/axios@1.3.4/dist/axios.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #4e73df;
+            --sidebar-width: 250px;
+        }
+        /* 保留你原有的样式... */
+    </style>
+</head>
+<body>
+<div id="app">
+    <!-- 侧边导航栏 -->
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <h4><i class="bi bi-cloud-fill"></i> 校园云盘</h4>
+            <div class="storage-info" v-if="storageInfo">
+                已用 {{ storageInfo.usedSpace }} / {{ storageInfo.totalSpace }}
+                <div class="progress mt-2">
+                    <div class="progress-bar"
+                         :style="{width: storageInfo.percentage + '%'}"></div>
+                </div>
+            </div>
+        </div>
+        <ul class="sidebar-menu">
+            <li @click="changeView('file-list')" :class="{active: currentView === 'file-list'}">
+                <i class="bi bi-folder"></i> 我的文件
+            </li>
+            <li @click="changeView('recycle-bin')" :class="{active: currentView === 'recycle-bin'}">
+                <i class="bi bi-trash"></i> 回收站
+            </li>
+        </ul>
+    </div>
+
+    <!-- 主内容区 -->
+    <div class="main-content">
+        <!-- 顶部导航栏 -->
+        <div class="top-navbar">
+            <div>
+                <h5>{{ currentViewTitle }}</h5>
+                <breadcrumb :path="currentPath" @navigate="navigateTo"></breadcrumb>
+            </div>
+            <div class="user-actions">
+                <button class="btn btn-sm btn-primary" @click="showUploadModal = true">
+                    <i class="bi bi-upload"></i> 上传
+                </button>
+                <button class="btn btn-sm btn-success ms-2" @click="showCreateFolderModal = true">
+                    <i class="bi bi-folder-plus"></i> 新建文件夹
+                </button>
+                <div class="search-box ms-3">
+                    <input type="text" v-model="searchKeyword" placeholder="搜索文件...">
+                    <button @click="searchFiles"><i class="bi bi-search"></i></button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 动态内容区 -->
+        <div class="content-area">
+            <!-- 文件列表视图 -->
+            <file-list v-if="currentView === 'file-list'"
+                       :files="files"
+                       :loading="loading"
+                       @open="openFile"
+                       @delete="deleteFile"
+                       @rename="showRenameModal"
+                       @download="downloadFile"
+                       @preview="previewFile">
+            </file-list>
+
+            <!-- 回收站视图 -->
+            <recycle-bin v-if="currentView === 'recycle-bin'"
+                         :files="recycleBinFiles"
+                         @restore="restoreFile"
+                         @delete-permanent="deletePermanent">
+            </recycle-bin>
+        </div>
+    </div>
+
+    <!-- 上传文件模态框 -->
+    <upload-modal :show="showUploadModal"
+                  @close="showUploadModal = false"
+                  @upload="handleUpload">
+    </upload-modal>
+
+    <!-- 新建文件夹模态框 -->
+    <create-folder-modal :show="showCreateFolderModal"
+                         @close="showCreateFolderModal = false"
+                         @create="createFolder">
+    </create-folder-modal>
+
+    <!-- 重命名模态框 -->
+    <rename-modal :show="showRenameModal"
+                  :current-name="selectedFile ? selectedFile.name : ''"
+                  @close="showRenameModal = false"
+                  @rename="confirmRename">
+    </rename-modal>
+</div>
+
+<script>
+    const { createApp, ref, computed, onMounted } = Vue;
+
+    // 自定义组件定义
+    const Breadcrumb = {
+        props: ['path'],
+        template: `
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item"
+                            v-for="(item, index) in path"
+                            :key="index"
+                            @click="$emit('navigate', item.id)"
+                            :class="{active: index === path.length - 1}">
+                            {{ item.name || '全部文件' }}
+                        </li>
+                    </ol>
+                </nav>
+            `
+    };
+
+    const FileList = {
+        props: ['files', 'loading'],
+        template: `
+                <div>
+                    <div v-if="loading" class="text-center py-5">
+                        <div class="spinner-border text-primary"></div>
+                    </div>
+                    <div v-else-if="files.length === 0" class="empty-folder">
+                        <i class="bi bi-folder-x"></i>
+                        <p>当前文件夹为空</p>
+                    </div>
+                    <table v-else class="file-table">
+                        <thead>
+                            <tr>
+                                <th>文件名</th>
+                                <th>大小</th>
+                                <th>修改日期</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="file in files" :key="file.id">
+                                <td @click="file.isFolder ? $emit('open', file) : $emit('preview', file)">
+                                    <i :class="fileIcon(file)"></i>
+                                    {{ file.name }}
+                                </td>
+                                <td>{{ formatSize(file.size) }}</td>
+                                <td>{{ formatDate(file.updateTime) }}</td>
+                                <td class="actions">
+                                    <button class="btn btn-sm" @click.stop="$emit('download', file)">
+                                        <i class="bi bi-download"></i>
+                                    </button>
+                                    <button class="btn btn-sm" @click.stop="$emit('rename', file)">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-danger" @click.stop="$emit('delete', file)">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            `,
+        methods: {
+            fileIcon(file) {
+                return file.isFolder ? 'bi bi-folder' : 'bi bi-file-earmark';
+            },
+            formatSize(bytes) {
+                if (bytes === 0) return '0 Bytes';
+                const k = 1024;
+                const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+            },
+            formatDate(timestamp) {
+                return new Date(timestamp).toLocaleString();
+            }
+        }
+    };
+
+    // 其他组件定义（RecycleBin、UploadModal等）类似，限于篇幅省略...
+
+    // 主应用逻辑
+    createApp({
+        components: { Breadcrumb, FileList /* 其他组件... */ },
+        setup() {
+            // 状态管理
+            const currentView = ref('file-list');
+            const files = ref([]);
+            const recycleBinFiles = ref([]);
+            const storageInfo = ref(null);
+            const currentPath = ref([{ id: 0, name: '全部文件' }]);
+            const loading = ref(false);
+            const selectedFile = ref(null);
+
+            // 模态框控制
+            const showUploadModal = ref(false);
+            const showCreateFolderModal = ref(false);
+            const showRenameModal = ref(false);
+            const searchKeyword = ref('');
+
+            // 计算属性
+            const currentViewTitle = computed(() => {
+                return currentView.value === 'file-list' ? '我的文件' : '回收站';
+            });
+
+            // 初始化加载数据
+            const loadData = async () => {
+                try {
+                    loading.value = true;
+                    const currentFolderId = currentPath.value[currentPath.value.length - 1].id;
+
+                    // 获取文件列表
+                    const filesResponse = await axios.get('/api', {
+                        params: { parentId: currentFolderId },
+                        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+                    });
+                    files.value = filesResponse.data;
+
+                    // 获取存储信息
+                    const storageResponse = await axios.get('/api/storage', {
+                        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+                    });
+                    storageInfo.value = storageResponse.data;
+
+                } catch (error) {
+                    console.error('加载数据失败:', error);
+                } finally {
+                    loading.value = false;
+                }
+            };
+
+            // 文件操作方法
+            const createFolder = async (folderName) => {
+                try {
+                    const currentFolderId = currentPath.value[currentPath.value.length - 1].id;
+                    await axios.post('/api/folders', null, {
+                        params: { folderName, parentId: currentFolderId },
+                        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+                    });
+                    await loadData();
+                } catch (error) {
+                    console.error('创建文件夹失败:', error);
+                }
+            };
+
+            const handleUpload = async (file, parentId) => {
+                const formData = new FormData();
+                formData.append('file', file);
+
+                try {
+                    await axios.post('/api/upload', formData, {
+                        params: { parentId },
+                        headers: {
+                            'Authorization': `Bearer ${localStorage.getItem('token')}`,
+                            'Content-Type': 'multipart/form-data'
+                        }
+                    });
+                    await loadData();
+                } catch (error) {
+                    console.error('上传文件失败:', error);
+                }
+            };
+
+            // 其他操作方法（deleteFile、renameFile等）类似...
+
+            // 生命周期钩子
+            onMounted(() => {
+                loadData();
+                loadRecycleBin();
+            });
+
+            return {
+                // 状态
+                currentView,
+                files,
+                recycleBinFiles,
+                storageInfo,
+                currentPath,
+                loading,
+                selectedFile,
+                showUploadModal,
+                showCreateFolderModal,
+                showRenameModal,
+                searchKeyword,
+
+                // 计算属性
+                currentViewTitle,
+
+                // 方法
+                changeView: (view) => {
+                    currentView.value = view;
+                    if (view === 'file-list') loadData();
+                    else loadRecycleBin();
+                },
+                createFolder,
+                handleUpload,
+                // 其他方法...
+            };
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>

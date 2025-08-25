@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="edu.cuit.campus.repository.mapper.UserMapper">
+    <!-- 用户表字段映射 -->
+    <resultMap id="userResultMap" type="edu.cuit.campus.entity.po.User">
+        <id property="id" column="id"/>
+        <result property="username" column="username"/>
+        <result property="password" column="password"/>
+        <result property="email" column="email"/>
+        <result property="createTime" column="create_time"/>
+        <result property="status" column="status"/>
+    </resultMap>
+
+    <!-- 新增用户 -->
+    <insert id="insert" parameterType="edu.cuit.campus.entity.po.User" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO user (
+        username,
+        password,
+        email,
+        create_time,
+        status
+        )
+        VALUES (
+        #{username},
+        #{password},
+        #{email},
+        #{createTime},
+        #{status}
+        )
+    </insert>
+
+    <!-- 根据用户名查询用户 -->
+    <select id="selectByUsername" parameterType="String" resultMap="userResultMap">
+        SELECT * FROM user
+        WHERE username = #{username}
+    </select>
+
+    <!-- 根据ID查询用户 -->
+    <select id="selectById" parameterType="Long" resultMap="userResultMap">
+        SELECT * FROM user
+        WHERE id = #{id}
+    </select>
+
+    <!-- 更新用户状态 -->
+    <update id="updateStatus">
+        UPDATE user
+        SET status = #{status}
+        WHERE id = #{id}
+    </update>
+
+    <!-- 更新用户密码 -->
+    <update id="updatePassword">
+        UPDATE user
+        SET password = #{password}
+        WHERE id = #{id}
+    </update>
+</mapper>

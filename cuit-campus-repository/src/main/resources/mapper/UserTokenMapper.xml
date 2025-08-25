@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="edu.cuit.campus.repository.mapper.UserTokenMapper">
+
+    <!-- 保存Token -->
+    <insert id="saveToken">
+        INSERT INTO user_token (
+        user_id,
+        token,
+        create_time,
+        expire_time
+        )
+        VALUES (
+        #{userId},
+        #{token},
+        NOW(),
+        DATE_ADD(NOW(), INTERVAL 30 MINUTE)
+        )
+    </insert>
+
+    <!-- 根据Token获取用户ID -->
+    <select id="getUserIdByToken" resultType="Long">
+        SELECT user_id FROM user_token
+        WHERE token = #{token}
+        AND expire_time > NOW()
+    </select>
+
+    <!-- 删除单个Token -->
+    <delete id="deleteToken">
+        DELETE FROM user_token
+        WHERE token = #{token}
+    </delete>
+
+    <!-- 删除用户的所有Token -->
+    <delete id="deleteTokensByUserId">
+        DELETE FROM user_token
+        WHERE user_id = #{userId}
+    </delete>
+</mapper>
